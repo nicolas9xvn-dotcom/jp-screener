@@ -1,0 +1,111 @@
+// Pine Script v5
+// ============================================================
+// Vùng Mua / Vùng Thoát (Vàng / Tím)
+// ------------------------------------------------------------
+// CÁCH SỬ DỤNG:
+//   1. Mở TradingView.com, mở biểu đồ mã cổ phiếu cần xem
+//      (ví dụ TSE:5019)
+//   2. Ở dưới chart, bấm "Pine Editor"
+//   3. Xoá nội dung mặc định, dán toàn bộ nội dung file này vào
+//   4. Bấm "Add to chart" (hoặc Ctrl+S để lưu trước)
+//
+// Ý NGHĨA:
+//   - Đường MA dài hạn (mặc định 150 phiên) đóng vai trò "đường
+//     xu hướng". Vùng phía TRÊN đường này, gần đường, được tô
+//     MÀU VÀNG = "vùng mua" (giá đang ở/about gần hỗ trợ dài hạn,
+//     xu hướng tăng vẫn còn).
+//   - Vùng phía DƯỚI đường xu hướng được tô MÀU TÍM = "vùng nên
+//     tránh mua / nên thoát hàng" (giá đã gãy xu hướng tăng).
+//   - Đường MA ngắn (mặc định 10 phiên) vẽ kèm để tham chiếu.
+//
+// LƯU Ý QUAN TRỌNG:
+//   Đây là một CÁCH DIỄN GIẢI ĐƠN GIẢN dựa trên ý tưởng "mua khi
+//   giá còn trên đường xu hướng dài hạn, không mua/thoát khi giá
+//   gãy xuống dưới". Đây KHÔNG phải công thức chuẩn mực được công
+//   nhận rộng rãi — bạn nên coi là điểm khởi đầu để tự điều chỉnh
+//   ngưỡng (buyBufferPct, sellBufferPct) theo kinh nghiệm cá nhân.
+// ============================================================
+
+//@version=5
+indicator("Vùng Mua / Vùng Thoát (Vàng / Tím)", overlay=true)
+
+// ---------------- Cài đặt (có thể chỉnh trong giao diện) ----------------
+maShortLen   = input.int(10,  title="MA ngắn (đường tín hiệu)", minval=1)
+maLongLen    = input.int(150, title="MA dài (đường xu hướng / hỗ trợ)", minval=1)
+
+buyBufferPct  = input.float(5.0, title="Vùng mua: % trên đường xu hướng", minval=0, step=0.5)
+sellBufferPct = input.float(5.0, title="Vùng thoát: % dưới đường xu hướng", minval=0, step=0.5)
+
+showLabels = input.bool(true, title="Hiện nhãn Vùng mua / Vùng thoát")
+
+// ---------------- Tính toán ----------------
+maShort = ta.sma(close, maShortLen)
+maLong  = ta.sma(close, maLongLen)
+
+// Biên trên/dưới của "vùng mua" (màu vàng) — quanh đường xu hướng dài hạn
+buyZoneTop    = maLong * (1 + buyBufferPct / 100)
+buyZoneBottom = maLong
+
+// Biên của "vùng thoát / không nên mua" (màu tím) — dưới đường xu hướng
+sellZoneTop    = maLong
+sellZoneBottom = maLong * (1 - sellBufferPct / 100)
+
+// ---------------- Vẽ đường ----------------
+plot(maShort, title="MA ngắn", color=color.new(#4f8ff7, 0), linewidth=1)
+plot(maLong,  title="MA dài (xu hướng)", color=color.new(#e0a85b, 0), linewidth=2)
+
+// ---------------- Tô vùng màu ----------------
+// Vùng Vàng = vùng mua (trên đường xu hướng, trong biên buyBufferPct%)
+buyTopPlot    = plot(buyZoneTop,    title="Trần vùng mua", color=color.new(#d4a73a, 100), display=display.none)
+buyBottomPlot = plot(buyZoneBottom, title="Sàn vùng mua",  color=color.new(#d4a73a, 100), display=display.none)
+fill(buyTopPlot, buyBottomPlot, color=color.new(#d4a73a, 75), title="Vùng Mua (Vàng)")
+
+// Vùng Tím = vùng nên thoát / tránh mua (dưới đường xu hướng, trong biên sellBufferPct%)
+sellTopPlot    = plot(sellZoneTop,    title="Trần vùng thoát", color=color.new(#b07adf, 100), display=display.none)
+sellBottomPlot = plot(sellZoneBottom, title="Sàn vùng thoát",  color=color.new(#b07adf, 100), display=display.none)
+fill(sellTopPlot, sellBottomPlot, color=color.new(#b07adf, 75), title="Vùng Thoát (Tím)")
+
+// ---------------- Nhãn trạng thái hiện tại ----------------
+inBuyZone  = close >= buyZoneBottom and close <= buyZoneTop
+inSellZone = close <= sellZoneTop and close >= sellZoneBottom
+aboveAll   = close > buyZoneTop
+belowAll   = close < sellZoneBottom
+
+if showLabels and barstate.islast
+    var label statusLabel = na
+    label.delete(statusLabel)
+
+    statusText = inBuyZone ? "VÙNG MUA (Vàng)\nGiá đang ở vùng hỗ trợ" :
+                 inSellZone ? "VÙNG THOÁT (Tím)\nXem xét chốt lời / cắt lỗ" :
+                 aboveAll ? "Trên vùng mua\nXu hướng tăng tốt" :
+                 "Dưới vùng thoát\nXu hướng yếu"
+
+    statusColor = inBuyZone ? color.new(#d4a73a, 0) :
+                  inSellZone ? color.new(#b07adf, 0) :
+                  aboveAll ? color.new(#3ecf8e, 0) :
+                  color.new(#e0615b, 0)
+
+    statusLabel := label.new(
+         x = bar_index,
+         y = high,
+         text = statusText,
+         style = label.style_label_down,
+         color = statusColor,
+         textcolor = color.white,
+         size = size.normal)
+
+// ---------------- Bảng thông tin góc trên-phải ----------------
+var table infoTable = table.new(position.top_right, 2, 4, border_width=1)
+if barstate.islast
+    table.cell(infoTable, 0, 0, "Giá hiện tại", text_color=color.white, bgcolor=color.new(#161b22, 0))
+    table.cell(infoTable, 1, 0, str.tostring(close, format.mintick), text_color=color.white, bgcolor=color.new(#161b22, 0))
+
+    table.cell(infoTable, 0, 1, "Vùng mua", text_color=color.white, bgcolor=color.new(#161b22, 0))
+    table.cell(infoTable, 1, 1, str.tostring(buyZoneBottom, format.mintick) + " - " + str.tostring(buyZoneTop, format.mintick), text_color=color.new(#d4a73a, 0), bgcolor=color.new(#161b22, 0))
+
+    table.cell(infoTable, 0, 2, "Vùng thoát", text_color=color.white, bgcolor=color.new(#161b22, 0))
+    table.cell(infoTable, 1, 2, str.tostring(sellZoneBottom, format.mintick) + " - " + str.tostring(sellZoneTop, format.mintick), text_color=color.new(#b07adf, 0), bgcolor=color.new(#161b22, 0))
+
+    pnlPct = (close - buyZoneBottom) / buyZoneBottom * 100
+    table.cell(infoTable, 0, 3, "Lãi/Lỗ tạm tính", text_color=color.white, bgcolor=color.new(#161b22, 0))
+    table.cell(infoTable, 1, 3, str.tostring(pnlPct, "#.##") + "%", text_color=pnlPct >= 0 ? color.new(#3ecf8e, 0) : color.new(#e0615b, 0), bgcolor=color.new(#161b22, 0))
